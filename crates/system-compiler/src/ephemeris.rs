@@ -72,21 +72,32 @@ pub enum EphemerisError {
     },
 }
 
-/// Integrates the frames of `epoch_registry` from its epoch to `to` (TDB
-/// seconds since J2000) at [`STEP_S`] with [`SCHEME`].
-pub fn integrate(epoch_registry: &Registry, to: Seconds) -> Result<FrameSystem, EphemerisError> {
-    integrate_with_step(epoch_registry, to, Seconds::new(STEP_S))
+/// Integrates the frames of `epoch_registry`, the states at the data epoch
+/// `epoch` (TDB seconds since J2000), to `to` (TDB seconds since J2000) at
+/// [`STEP_S`] with [`SCHEME`].
+///
+/// Like every registry, `epoch_registry` has epoch 0 (`matter-format.md`
+/// section 5), so the integrator's time 0 stands for the data epoch and the
+/// integration runs from 0 to `to - epoch`. The laws do not depend on the
+/// time itself, and `advance` splits the same interval into the same steps,
+/// so the states are bit for bit those of integrating from `epoch` to `to`.
+pub fn integrate(
+    epoch_registry: &Registry,
+    epoch: Seconds,
+    to: Seconds,
+) -> Result<FrameSystem, EphemerisError> {
+    integrate_with_step(epoch_registry, epoch, to, Seconds::new(STEP_S))
 }
 
 /// [`integrate`] with another step, for the step-halving check.
 pub fn integrate_with_step(
     epoch_registry: &Registry,
+    epoch: Seconds,
     to: Seconds,
     step: Seconds,
 ) -> Result<FrameSystem, EphemerisError> {
-    let epoch = epoch_registry.epoch();
-    let interval = (to - epoch).value();
-    if interval.is_nan() || interval.abs() > MAX_INTERVAL_S {
+    let interval = to - epoch;
+    if interval.value().is_nan() || interval.value().abs() > MAX_INTERVAL_S {
         return Err(EphemerisError::OutOfRange {
             origin_tdb_s: to.value(),
             epoch_s: epoch.value(),
@@ -95,6 +106,6 @@ pub fn integrate_with_step(
     let tree = FrameTree::from_registries(std::slice::from_ref(epoch_registry))
         .expect("the epoch registry was checked as a tree at load");
     let mut frames = FrameSystem::from_tree(tree);
-    advance(&mut frames, to, step, SCHEME);
+    advance(&mut frames, interval, step, SCHEME);
     Ok(frames)
 }

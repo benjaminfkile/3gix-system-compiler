@@ -27,6 +27,9 @@
 //!   profiles of the gas and plasma bodies.
 //! - [`rotation`]: IAU rotational elements evaluated at a time, converted to
 //!   the registry's orientation quaternion and angular velocity.
+//! - [`timescale`]: the compiler's own time scale, UTC milliseconds to
+//!   seconds of TDB since J2000 and back, for looking up the ephemeris and
+//!   the IAU elements at the origin's moment.
 //! - [`orbit`]: two-body osculating elements from a state vector, used to
 //!   check the ephemeris against published periods.
 //! - `conformance` (native only): the module's conformance vectors.
@@ -46,6 +49,7 @@ pub mod model;
 pub mod orbit;
 pub mod polytrope;
 pub mod rotation;
+pub mod timescale;
 
 use gx_module_guest::{gx_module, Module, Request, Tiles};
 

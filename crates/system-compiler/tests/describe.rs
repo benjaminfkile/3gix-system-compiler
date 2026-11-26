@@ -69,14 +69,23 @@ fn describe_registry_at_an_origin() {
     ]);
     assert_eq!(v["frame_count"], 11);
     let reg = System::bundled().registry_at(ORIGIN_UTC_MS).unwrap();
+    assert_eq!(v["epoch_s"], 0.0);
     assert_eq!(v["epoch_s"], reg.epoch().value());
     assert_eq!(v["frames"][4]["j2"], reg.frames()[4].j2);
-    // Without --origin the registry is at the data epoch, rounded to the
-    // nearest UTC millisecond.
-    let epoch = json(&["describe", "--key", "registry"])["epoch_s"]
-        .as_f64()
-        .unwrap();
-    assert!(epoch.abs() < 1e-3, "{epoch}");
+    // Without --origin the origin is the data epoch, rounded to the nearest
+    // UTC millisecond; the registry's epoch is 0, the origin, either way.
+    let default = json(&["describe", "--key", "registry"]);
+    assert_eq!(default["epoch_s"], 0.0);
+    let at_epoch = System::bundled().epoch_registry().frames()[4].position;
+    let p = &default["frames"][4]["position_m"];
+    for (got, want) in [
+        (&p[0], at_epoch.x),
+        (&p[1], at_epoch.y),
+        (&p[2], at_epoch.z),
+    ] {
+        let got = got.as_f64().unwrap();
+        assert!((got - want).abs() < 1.0e3, "{got} {want}");
+    }
 }
 
 #[test]

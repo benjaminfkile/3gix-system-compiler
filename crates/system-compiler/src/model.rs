@@ -3,7 +3,8 @@
 //!
 //! [`System`] is built from `data/system.toml` (see `docs/data-sources.md`
 //! for where every number comes from). Loading checks the data, builds the
-//! frame registry at the data epoch once through gx-core's validated
+//! frame registry of the data epoch (written, like every registry, with
+//! epoch 0) once through gx-core's validated
 //! constructor (so the baked states, oblateness, and moments obey the rules
 //! of `matter-format.md` section 5 and form a single frame tree), and
 //! tabulates the polytropic profile of every gas and plasma body.
@@ -33,7 +34,6 @@ use gx_core::error::ValidationError;
 use gx_core::frame_record::FrameRecord;
 use gx_core::matter::{Sample, State};
 use gx_core::registry::{Frame, FrameTree, Registry, MAX_DEPTH, ROOT_PARENT};
-use gx_core::timescale::utc_ms_to_tdb_seconds;
 use gx_core::units::{
     Attenuation, CubicMeters, Density, Kelvin, Kilograms, Meters, Quat, Ratio, Seconds, Vec3,
 };
@@ -42,6 +42,7 @@ use serde::Deserialize;
 use crate::ephemeris::{self, EphemerisError};
 use crate::polytrope::{LaneEmden, Profile, ProfileError, Thermal, INDICES};
 use crate::rotation::{PeriodicTerm, RotationElements};
+use crate::timescale::utc_ms_to_tdb_seconds;
 
 /// Pressure of the reference level of a gas body's temperature, pascals:
 /// 1 bar (`docs/model.md`, "Temperature").
@@ -297,7 +298,8 @@ pub struct System {
     root: RootFrame,
     /// Sorted by frame id ascending.
     bodies: Vec<Body>,
-    /// The registry at the data epoch: the baked state vectors.
+    /// The registry of the data epoch: the baked state vectors, written
+    /// with epoch 0 as every registry is.
     epoch_registry: Registry,
 }
 
@@ -344,8 +346,10 @@ impl System {
             .map(|i| &self.bodies[i])
     }
 
-    /// The frame registry at the data epoch: the baked state vectors, with
-    /// orientation and spin from the IAU elements at the data epoch.
+    /// The frame registry of the data epoch: the baked state vectors, with
+    /// orientation and spin from the IAU elements at the data epoch. Its
+    /// epoch is 0, as every registry's is (`matter-format.md` section 5):
+    /// it is the registry of an origin at the data epoch.
     pub fn epoch_registry(&self) -> &Registry {
         &self.epoch_registry
     }
@@ -369,7 +373,10 @@ impl System {
     /// The frame registry at the origin `origin_utc_ms` (UTC milliseconds,
     /// Unix-style): the baked states integrated to the origin in TDB with
     /// [`ephemeris::integrate`], orientation and spin from the IAU elements
-    /// at the origin. Its epoch is the origin in TDB seconds since J2000.
+    /// at the origin. The origin is converted to this compiler's time scale
+    /// ([`crate::timescale`]) only to look up and integrate the ephemeris:
+    /// the registry's epoch is 0, the origin itself (`matter-format.md`
+    /// section 5), and its frames are the states at the origin.
     ///
     /// Fails if the origin is more than [`ephemeris::MAX_INTERVAL_S`] from
     /// the data epoch.
@@ -381,7 +388,7 @@ impl System {
     /// [`System::registry_at`] for an origin given in TDB seconds since
     /// J2000.
     pub fn registry_at_tdb(&self, tdb: Seconds) -> Result<Registry> {
-        let integrated = ephemeris::integrate(&self.epoch_registry, tdb)?;
+        let integrated = ephemeris::integrate(&self.epoch_registry, self.epoch, tdb)?;
         let mut frames = vec![self.root_frame()];
         for b in &self.bodies {
             let state = integrated
@@ -392,7 +399,7 @@ impl System {
             f.velocity = state.velocity;
             frames.push(f);
         }
-        Ok(Registry::new(tdb, frames)?)
+        Ok(Registry::new(Seconds::new(0.0), frames)?)
     }
 
     /// Orientation of a body frame's axes relative to its parent's axes at
@@ -672,7 +679,7 @@ fn build(raw: RawFile) -> Result<System> {
         bodies,
         epoch_registry: Registry::empty(),
     };
-    let registry = Registry::new(system.epoch, system.epoch_frames())?;
+    let registry = Registry::new(Seconds::new(0.0), system.epoch_frames())?;
     // The single-registry union checks one root, parents, and no cycles.
     FrameTree::from_registries(std::slice::from_ref(&registry))?;
     system.epoch_registry = registry;
@@ -916,7 +923,7 @@ max_depth = 6
             s.epoch_registry()
         );
         let later = s.registry_at_tdb(Seconds::new(86_400.0)).unwrap();
-        assert_eq!(later.epoch().value(), 86_400.0);
+        assert_eq!(later.epoch().value(), 0.0);
         assert_ne!(
             later.frames()[1].position,
             s.epoch_registry().frames()[1].position

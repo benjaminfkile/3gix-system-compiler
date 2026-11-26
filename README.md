@@ -10,7 +10,7 @@ Compilers are allowed to know what things are. This one knows about a star, eigh
 
 One request in (`client-compute.md` section 4: chunk key, origin in UTC milliseconds, span), one section out:
 
-- **`registry`**: the frame registry at the origin. The origin is converted to TDB with the core `timescale`; the state vectors baked at J2000 in `data/system.toml` are integrated to it with the core relativistic integrator (first post-Newtonian gravity, oblateness, torques) at a fixed 1800 s step; orientation and spin are the IAU rotational elements evaluated at the origin. The registry's epoch is the origin in TDB. One root frame for the system barycenter and one frame per body.
+- **`registry`**: the frame registry at the origin. The origin is converted to TDB with this compiler's own time scale (`src/timescale.rs`); the state vectors baked at J2000 in `data/system.toml` are integrated to it with the core relativistic integrator (first post-Newtonian gravity, oblateness, torques) at a fixed 1800 s step; orientation and spin are the IAU rotational elements evaluated at the origin. The registry's epoch is 0, the origin, so its frames are the states at the origin. One root frame for the system barycenter and one frame per body.
 - **A cell key**: the matter section of that cell. Solid bodies are uniform balls. Gas and plasma bodies are hydrostatic polytropes matching mass and mean radius (index 1 for the gas bodies, index 3 for the plasma body), with temperatures from the polytropic relation. Cells outside a body, deeper than the frame's `max_depth`, or in the root frame are empty sections.
 - **Occupancy** (`matter-format.md` section 3.3, format version 3): every sample carries the share of its sub-cube inside the body's outer boundary, the ball of mean radius. It is counted from the same stratified points (4 per axis, 64 per sample) that give the mean density: occupancy is the fraction of them inside. Gas and plasma bodies get it the same way, as the share of the sub-cube inside the outer boundary of the gas. A sample wholly inside has occupancy 1 whatever its density; a vacuum sample has 0. The level set `occupancy = 0.5` of the solid and fluid samples is therefore where the body's boundary is: `tests/occupancy.rs` measures it within a hundredth to three hundredths of a sample spacing of the radius at depths 2, 4, and 6 (`docs/compile.md`, "Occupancy").
 - **`frame-{id}`** (`matter-format.md` section 11, `client-compute.md` section 10.2): the frame record, the constant part of the frame's registry record (parent, root extent, `max_depth`, mass, `j2`, reference radius, moments). For a frame this module declares it is `FrameRecord::from_registry_frame` of the frame the registry is built from, so it agrees with the registry at every origin by construction (`tests/frame_record.rs` runs the core `agrees` check against the registry at two origins). Any other frame gets the empty record. The hub sends a frame key with origin 0 and span 0; the record depends on neither.
@@ -44,7 +44,7 @@ The `maxDepth` table is the registry's `max_depth` of every frame, the deepest c
 
 ## What it depends on
 
-- `gx-core`, the core library: matter format encoder and validator, chunk keys, the frame registry, the timescale, the integrator.
+- `gx-core`, the core library: matter format encoder and validator, chunk keys, the frame registry, the integrator.
 - `gx-module-guest`, the core module kit: `gx_module!` turns the `Module` implementation into the module ABI exports.
 - The specification: `3GIXHub/docs/architecture/space-model.md`, `client-compute.md`, and `matter-format.md`.
 
@@ -69,14 +69,19 @@ crates/system-compiler/    library crate `system_compiler` (cdylib: the
   src/ephemeris.rs         J2000 states integrated to the origin
   src/polytrope.rs         Lane-Emden solutions and polytrope profiles
   src/rotation.rs          IAU rotational elements at a time
+  src/timescale.rs         UTC milliseconds to TDB seconds since J2000 and
+                           back, this compiler's own time scale
   src/orbit.rs             osculating elements from a state vector
   src/detmath.rs           deterministic sine and cosine
   src/conformance.rs       the conformance vectors (native only)
   src/main.rs              CLI: compile, describe, keys, frames, max-depth,
                            conformance
-  tests/ephemeris.rs       registry against Horizons at the origin, step
-                           halving, determinism
-  tests/data/              Horizons check vectors for 2026-11-14
+  tests/ephemeris.rs       registry against Horizons at the origin, epoch 0
+                           with the previous states, step halving,
+                           determinism
+  tests/timescale.rs       the time scale against its conformance cases
+  tests/data/              Horizons check vectors for 2026-11-14, time
+                           scale conformance cases
   tests/data.rs            registry, masses, periods, rotation, J2, moments,
                            opacity
   tests/compile.rs         mass conservation, polytrope edges, exact empty

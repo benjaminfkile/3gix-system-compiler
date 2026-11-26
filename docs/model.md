@@ -41,21 +41,29 @@ Each body frame has its origin at the body's center. Its record carries:
   room; `max_depth`: 6. The layer's `maxDepth` table is this column
   (`system-compiler max-depth`).
 
-The registry's epoch is the origin in TDB seconds since J2000.
+The registry's epoch is 0, the origin itself, as every registry's is
+(`matter-format.md` section 5): its frames are the states at the origin.
 
 ## The registry at the origin
 
 A request carries the space's origin in UTC milliseconds
 (`client-compute.md` section 4; the layer runs with `usesOrigin` true). The
-module converts it to TDB with `gx_core::timescale::utc_ms_to_tdb_seconds`,
-builds the registry at the data epoch (J2000, `[epoch]` in the data file),
-and integrates it to the origin with `gx_core::integrate::advance` under
+module converts it to TDB with its own time scale,
+`system_compiler::timescale::utc_ms_to_tdb_seconds` (`src/timescale.rs`, a
+bit for bit copy of the core library's former `gx_core::timescale`: the core
+knows no time scale of a body). It builds the registry of the data epoch
+(J2000, `[epoch]` in the data file), written with epoch 0 like every
+registry, and integrates it over the interval from the data epoch to the
+origin in TDB with `gx_core::integrate::advance` under
 `Scheme::Relativistic`: Newtonian point masses by fourth order Yoshida,
 first post-Newtonian corrections, the oblateness force of every frame with
 a `j2`, and the torques on every frame with principal moments. Positions and
 velocities come from the integration. Orientation and angular velocity are
-then replaced by the IAU elements at the origin, so they carry the IAU
-precession and nutation rather than the integrated free rotation.
+then replaced by the IAU elements at the origin's moment in TDB, so they
+carry the IAU precession and nutation rather than the integrated free
+rotation. The TDB instant is used only for these lookups: the registry is
+written with epoch 0, and its states are bit for bit those the build before
+epoch 0 wrote with the TDB origin as its epoch (`tests/ephemeris.rs`).
 
 Accuracy (`tests/ephemeris.rs`): at the origin 2026-11-14T00:00:00Z every
 body is within 3.4e-5 of its orbit radius of the JPL Horizons position for

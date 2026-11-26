@@ -4,8 +4,9 @@
 Usage: python3 scripts/fetch-horizons.py > crates/system-compiler/tests/data/horizons-2026-11-14.toml
 
 For the origin 2026-11-14T00:00:00Z it computes the instant in TDB the same
-way gx_core::timescale does (37 s TAI - UTC, 32.184 s TT - TAI, the periodic
-TDB - TT term), then asks the Horizons API for the geometric state of every
+way the system compiler's own time scale
+(crates/system-compiler/src/timescale.rs) does (37 s TAI - UTC, 32.184 s
+TT - TAI, the periodic TDB - TT term), then asks the Horizons API for the geometric state of every
 body center at that Julian date TDB, in ICRF axes, relative to the body's
 parent frame: the system barycenter (@0) for the star and the planets, the
 third planet's center (@399) for its satellite. It prints the positions in
@@ -39,7 +40,7 @@ TARGETS = [
 
 
 def tdb_seconds(utc_ms):
-    """gx_core::timescale::utc_ms_to_tdb_seconds for instants after 2017."""
+    """system_compiler::timescale::utc_ms_to_tdb_seconds for instants after 2017."""
     j2000_label_ms = 946_728_000_000
     tt = (utc_ms + 37_000 + 32_184 - j2000_label_ms) / 1000.0
     g = math.radians(357.53 + 0.98560028 * tt / 86400.0)
