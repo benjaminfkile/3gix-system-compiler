@@ -8,6 +8,8 @@
 //! - Halving the integration step changes every position by less than 1 m,
 //!   the brief's criterion for the step (see `src/ephemeris.rs` for why it
 //!   is not met).
+//! - The registry's epoch is 0, the origin, and its frame states are bit
+//!   for bit those the build before epoch 0 wrote at the same origins.
 //! - The registry is bitwise identical twice in one process; the module
 //!   determinism harness checks it under Node too (`scripts/ci.sh`).
 
@@ -15,9 +17,10 @@ mod common;
 
 use common::{system, vec3, MOON, ORIGIN_UTC_MS};
 use gx_core::registry;
-use gx_core::timescale::utc_ms_to_tdb_seconds;
+use gx_core::sha256::{sha256, to_hex};
 use gx_core::units::Seconds;
 use system_compiler::ephemeris::{integrate_with_step, MAX_INTERVAL_S, STEP_S};
+use system_compiler::timescale::utc_ms_to_tdb_seconds;
 
 const HORIZONS: &str = include_str!("data/horizons-2026-11-14.toml");
 
@@ -39,7 +42,7 @@ fn check_vectors_are_at_the_origin() {
 fn registry_at_the_origin_matches_horizons() {
     let s = system();
     let reg = s.registry_at(ORIGIN_UTC_MS).unwrap();
-    assert_eq!(reg.epoch().value(), utc_ms_to_tdb_seconds(ORIGIN_UTC_MS));
+    assert_eq!(reg.epoch().value(), 0.0);
     let h = horizons();
     let frames = h["frame"].as_table().unwrap();
     assert_eq!(frames.len(), 10);
@@ -59,7 +62,9 @@ fn registry_at_the_origin_matches_horizons() {
 fn registry_orientation_and_spin_come_from_the_iau_elements_at_the_origin() {
     let s = system();
     let reg = s.registry_at(ORIGIN_UTC_MS).unwrap();
-    let tdb = reg.epoch();
+    // The origin in this compiler's time scale: the registry's epoch is 0,
+    // but its rotation phases are those of the origin's moment.
+    let tdb = Seconds::new(utc_ms_to_tdb_seconds(ORIGIN_UTC_MS));
     for f in reg.frames().iter().skip(1) {
         let b = s.body(f.frame_id).unwrap();
         assert_eq!(f.orientation, s.orientation_at(f.frame_id, tdb));
@@ -71,6 +76,35 @@ fn registry_orientation_and_spin_come_from_the_iau_elements_at_the_origin() {
     // The satellite's spin is relative to its parent's axes, as at the data
     // epoch.
     assert_eq!(reg.frames()[MOON as usize].parent_frame_id, 4);
+}
+
+/// SHA-256 of the frame records (every byte after the 24-byte header) of
+/// the registry the build before epoch 0 (core 930c9ad, registry epoch the
+/// origin in TDB seconds) wrote at each origin, recorded from that build.
+const PREVIOUS_STATES: [(i64, &str); 2] = [
+    (
+        ORIGIN_UTC_MS,
+        "91b37a7931a7c0f0d9deed802e832d4386a450649874c8f16471c98782136466",
+    ),
+    (
+        0,
+        "24d8ed346222883c45186a996f1227ee2cd5f6a72c1ff35a277917599ef85762",
+    ),
+];
+
+#[test]
+fn registry_has_epoch_zero_and_the_previous_states() {
+    let s = system();
+    for (origin, want) in PREVIOUS_STATES {
+        let bytes = registry::encode(&s.registry_at(origin).unwrap());
+        assert_eq!(registry::decode(&bytes).unwrap().epoch().value(), 0.0);
+        assert_eq!(
+            bytes[8..16],
+            0.0_f64.to_le_bytes(),
+            "epoch field at {origin}"
+        );
+        assert_eq!(to_hex(&sha256(&bytes[24..])), want, "states at {origin}");
+    }
 }
 
 #[test]
@@ -100,8 +134,15 @@ fn origins_out_of_range_are_refused() {
 fn halving_the_step_changes_the_result_by_less_than_one_meter() {
     let s = system();
     let to = Seconds::new(utc_ms_to_tdb_seconds(ORIGIN_UTC_MS));
-    let full = integrate_with_step(s.epoch_registry(), to, Seconds::new(STEP_S)).unwrap();
-    let half = integrate_with_step(s.epoch_registry(), to, Seconds::new(0.5 * STEP_S)).unwrap();
+    let full =
+        integrate_with_step(s.epoch_registry(), s.epoch(), to, Seconds::new(STEP_S)).unwrap();
+    let half = integrate_with_step(
+        s.epoch_registry(),
+        s.epoch(),
+        to,
+        Seconds::new(0.5 * STEP_S),
+    )
+    .unwrap();
     let mut worst = (0, 0.0f64);
     for b in s.bodies() {
         let d = (full.state(b.frame_id).unwrap().position

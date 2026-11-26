@@ -535,7 +535,7 @@ body center relative to its parent frame (`@0` for the Sun and the planets,
 python3 scripts/fetch-horizons.py > crates/system-compiler/tests/data/horizons-2026-11-14.toml
 ```
 
-which converts the origin to TDB the way `gx_core::timescale` does (37 s
+which converts the origin to TDB the way `system_compiler::timescale` does (37 s
 TAI minus UTC, 32.184 s TT minus TAI, the periodic TDB minus TT term) and
 requests that Julian date TDB. The file records every request URL. The
 tests read it and never fetch anything.

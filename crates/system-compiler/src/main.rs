@@ -32,9 +32,9 @@ use gx_core::key::{CellKey, ChunkKey};
 use gx_core::matter::{Compression, Section};
 use gx_core::registry::ROOT_PARENT;
 use gx_core::sha256::{sha256, to_hex};
-use gx_core::timescale::{tdb_seconds_to_utc_ms, utc_ms_of_date};
 use serde_json::{json, Value};
 use system_compiler::compile::{compile, non_empty_keys, CompileOptions};
+use system_compiler::timescale::{tdb_seconds_to_utc_ms, utc_ms_of_date, utc_ms_to_tdb_seconds};
 use system_compiler::System;
 
 /// The system module's native command line.
@@ -360,8 +360,9 @@ fn section_json(cell: &CellKey, s: &Section) -> Value {
 fn frames(system: &System, origin_ms: i64) -> anyhow::Result<()> {
     let registry = system.registry_at(origin_ms)?;
     println!(
-        "epoch {} s TDB since J2000, {} frames",
+        "epoch {} s (the origin, {} s TDB since J2000), {} frames",
         registry.epoch().value(),
+        utc_ms_to_tdb_seconds(origin_ms),
         registry.frames().len()
     );
     for f in registry.frames() {

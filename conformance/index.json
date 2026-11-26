@@ -3,14 +3,14 @@
     "01-registry-a": {
       "key": "registry",
       "origin_utc_ms": 1794614400000,
-      "sha256": "9de6bcf17bf470463934274a67e5191b118ea9bba7120ea04c05b1764df0db34",
+      "sha256": "22964a4bc31f89af976c1be711696f195f2ad7a9fab11f98738d431ab45667b8",
       "sources": [],
       "why": "registry at origin A"
     },
     "02-registry-b": {
       "key": "registry",
       "origin_utc_ms": 1794744000000,
-      "sha256": "117fa9d626c6c4bed36a3ee5a6358adeed143889d30b86bc859e954401913107",
+      "sha256": "a4d42cdbcdc591174d24f9d0253d1869679baf9f5f19c7aed07e36ffda4f819b",
       "sources": [],
       "why": "registry at origin B"
     },
